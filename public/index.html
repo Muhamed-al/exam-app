@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FoodExpress — Commande de repas en ligne</title>
+  <title>SmartPark — Réservation de parking</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
@@ -13,148 +13,90 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="#" class="brand">
-        <span class="brand-logo" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2M7 2v20M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2h3Zm0 0v7"/></svg>
-        </span>
-        FoodExpress
+        <span class="brand-logo" aria-hidden="true">P</span>
+        SmartPark
       </a>
-      <nav class="nav">
-        <a href="#menu" class="nav-link">Menu</a>
-        <a href="#commandes" class="nav-link">Commandes <span id="cmd-count" class="badge">0</span></a>
-      </nav>
+      <a href="#reservations" class="nav-link">Réservations <span id="resa-count" class="badge">0</span></a>
     </div>
   </header>
 
   <section class="hero">
-    <div class="hero-text">
-      <p class="eyebrow">🔥 Livraison offerte dès <span class="seuil">40 DT</span></p>
-      <h1>Vos plats préférés, <span>livrés chauds</span> en 40 minutes</h1>
-      <p class="lead">Pizzas, burgers, plats tunisiens et desserts préparés à la commande. Livraison à domicile ou à emporter.</p>
-      <div class="hero-stats">
-        <div><strong>35–45 min</strong><span>Livraison</span></div>
-        <div><strong>20 min</strong><span>À emporter</span></div>
-        <div><strong>4,8 ★</strong><span>Avis clients</span></div>
-      </div>
-    </div>
-    <div class="hero-art" aria-hidden="true">
-      <span class="float f1">🍕</span>
-      <span class="float f2">🍔</span>
-      <span class="float f3">🥗</span>
-      <span class="float f4">🍰</span>
-      <div class="hero-plate">🍲</div>
-    </div>
+    <p class="eyebrow">Parking sécurisé · Ouvert 24h/24</p>
+    <h1>Réservez votre <span>place de parking</span> en 30 secondes</h1>
+    <p class="lead">Choisissez une date, une zone et votre place sur le plan. Elle vous est garantie toute la journée.</p>
   </section>
 
-  <main class="layout" id="menu">
-    <section class="menu">
-      <div class="menu-head">
-        <h2>Notre menu</h2>
-        <div id="categories" class="cats" role="tablist" aria-label="Catégories"></div>
-      </div>
-      <div id="plats" class="dishes">
-        <div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div>
-      </div>
-    </section>
+  <main class="layout">
+    <div class="steps">
+      <section class="card">
+        <h2><span class="num">1</span> Date</h2>
+        <div id="jours" class="days" role="radiogroup" aria-label="Date"></div>
+      </section>
 
-    <!-- Panier -->
-    <aside class="cart" id="panier">
-      <div class="cart-card">
-        <div class="cart-title">
-          <h3>Votre panier</h3>
-          <button type="button" id="vider" class="link-btn" hidden>Vider</button>
+      <section class="card">
+        <h2><span class="num">2</span> Zone &amp; place</h2>
+        <div id="zones" class="zones" role="tablist" aria-label="Zones"></div>
+        <div class="lot">
+          <div id="places" class="spots" role="radiogroup" aria-label="Places">
+            <div class="skeleton"></div>
+          </div>
         </div>
-
-        <div class="mode" role="radiogroup" aria-label="Mode de commande">
-          <button type="button" class="mode-btn" role="radio" data-mode="livraison" aria-checked="true">🛵 Livraison</button>
-          <button type="button" class="mode-btn" role="radio" data-mode="emporter" aria-checked="false">🛍️ À emporter</button>
-        </div>
-
-        <ul id="cart-lines" class="cart-lines"></ul>
-
-        <div id="free-delivery" class="free-delivery">
-          <p id="free-text"></p>
-          <div class="progress"><div id="free-bar"></div></div>
-        </div>
-
-        <ul class="totals">
-          <li><span>Sous-total</span><strong id="sous-total">0,00 DT</strong></li>
-          <li><span>Livraison</span><strong id="frais">—</strong></li>
-          <li class="grand"><span>Total</span><strong id="total">0,00 DT</strong></li>
+        <ul class="legend">
+          <li><i class="dot free"></i>Libre</li>
+          <li><i class="dot busy"></i>Occupée</li>
+          <li><i class="dot sel"></i>Votre choix</li>
+          <li>♿ PMR</li>
+          <li>⚡ Électrique</li>
         </ul>
+      </section>
+    </div>
 
-        <button type="button" id="checkout-btn" class="btn-primary" disabled>Commander</button>
-      </div>
+    <aside class="summary">
+      <form id="resa-form" class="card" novalidate>
+        <h2><span class="num">3</span> Vos informations</h2>
+        <ul class="recap">
+          <li><span>Date</span><strong id="sum-date">—</strong></li>
+          <li><span>Zone</span><strong id="sum-zone">—</strong></li>
+          <li><span>Place</span><strong id="sum-place">—</strong></li>
+          <li class="total"><span>Tarif journée</span><strong id="sum-prix">—</strong></li>
+        </ul>
+        <div class="field">
+          <label for="nom">Nom complet *</label>
+          <input type="text" id="nom" required maxlength="100" autocomplete="name" />
+        </div>
+        <div class="field">
+          <label for="immatriculation">Immatriculation *</label>
+          <input type="text" id="immatriculation" required maxlength="20" placeholder="ex. 123 TU 4567" />
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" maxlength="150" autocomplete="email" />
+        </div>
+        <button type="submit" id="submit-btn" class="btn-primary" disabled>Choisissez une place</button>
+      </form>
     </aside>
   </main>
 
-  <section id="commandes" class="orders">
-    <h2>Dernières commandes</h2>
-    <div id="cmd-list" class="orders-grid"></div>
+  <section id="reservations" class="list">
+    <h2>Dernières réservations</h2>
+    <div id="resa-list" class="list-grid"></div>
   </section>
 
   <footer class="footer">
-    © FoodExpress — Application de démonstration
+    © SmartPark — Application de démonstration
     <div class="server-info">
       Servi par <code id="info-instance">…</code> · Base de données : <code id="info-db">…</code>
     </div>
   </footer>
 
-  <!-- Barre panier mobile -->
-  <a href="#panier" id="mobile-cart" class="mobile-cart" hidden>
-    <span>🛒 <b id="mobile-count">0</b> article(s)</span>
-    <strong id="mobile-total">0,00 DT</strong>
-  </a>
-
-  <!-- Coordonnées -->
-  <dialog id="checkout-dialog" class="dialog">
-    <form id="checkout-form" method="dialog" novalidate>
-      <div class="dialog-head">
-        <h3>Finaliser la commande</h3>
-        <button type="button" class="close-btn" id="checkout-close" aria-label="Fermer">×</button>
-      </div>
-      <div class="fields">
-        <div class="field">
-          <input type="text" id="prenom" placeholder=" " required maxlength="100" autocomplete="given-name" />
-          <label for="prenom">Prénom *</label>
-        </div>
-        <div class="field">
-          <input type="text" id="nom" placeholder=" " required maxlength="100" autocomplete="family-name" />
-          <label for="nom">Nom *</label>
-        </div>
-        <div class="field">
-          <input type="tel" id="telephone" placeholder=" " required maxlength="30" autocomplete="tel" />
-          <label for="telephone">Téléphone *</label>
-        </div>
-        <div class="field">
-          <input type="email" id="email" placeholder=" " maxlength="150" autocomplete="email" />
-          <label for="email">Email</label>
-        </div>
-        <div class="field full" id="adresse-field">
-          <input type="text" id="adresse" placeholder=" " required maxlength="255" autocomplete="street-address" />
-          <label for="adresse">Adresse de livraison *</label>
-        </div>
-        <div class="field full">
-          <input type="text" id="note" placeholder=" " maxlength="255" />
-          <label for="note">Instructions (sans oignons, code porte…)</label>
-        </div>
-      </div>
-      <div class="checkout-total">
-        <span id="checkout-mode"></span>
-        <strong id="checkout-total"></strong>
-      </div>
-      <button type="submit" id="confirm-btn" class="btn-primary"><span>Confirmer et payer à la réception</span></button>
-    </form>
-  </dialog>
-
-  <!-- Confirmation -->
-  <dialog id="success-dialog" class="dialog center">
+  <dialog id="success-dialog" class="dialog">
     <div class="check" aria-hidden="true">
       <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24"/><path d="M15 27l7 7 15-15"/></svg>
     </div>
-    <h3>Commande confirmée !</h3>
+    <h3>Place réservée !</h3>
     <p id="success-text"></p>
     <p id="success-ref" class="pill-info"></p>
-    <button type="button" class="btn-primary" id="success-close">Super, merci !</button>
+    <button type="button" class="btn-primary" id="dialog-close">Parfait</button>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>

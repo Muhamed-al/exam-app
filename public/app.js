@@ -1,17 +1,9 @@
 const $ = (id) => document.getElementById(id);
 
-const state = {
-  categories: [],
-  plats: [],
-  categorie: null, // null = toutes
-  panier: new Map(), // plat_id -> quantité
-  mode: 'livraison',
-  frais: 3,
-  seuil: 40,
-};
+const state = { date: null, zones: [], zone: null, places: [], place: null };
 
-const CLE_PANIER = 'foodexpress-panier';
-
+const JOURS = ['Dim', 'Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam'];
+const ICONES = { PMR: '♿', 'Électrique': '⚡' };
 const dt = (n) => `${Number(n).toFixed(2).replace('.', ',')} DT`;
 
 function el(tag, attrs = {}, children = []) {
@@ -19,19 +11,28 @@ function el(tag, attrs = {}, children = []) {
   Object.entries(attrs).forEach(([k, v]) => {
     if (k === 'text') node.textContent = v;
     else if (k.startsWith('on')) node.addEventListener(k.slice(2), v);
-    else node.setAttribute(k, v);
+    else if (v !== false) node.setAttribute(k, v === true ? '' : v);
   });
   children.forEach((c) => c && node.append(c));
   return node;
 }
 
+function toISO(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function dateLongue(iso) {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
 let toastTimer;
-function toast(text, type = 'error') {
+function toast(text) {
   const t = $('toast');
   t.textContent = text;
-  t.className = `toast show ${type}`;
+  t.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => t.classList.remove('show'), 3500);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
 }
 
 async function api(url, options) {
@@ -41,300 +42,180 @@ async function api(url, options) {
   return data;
 }
 
-/* ---------- Panier (mémorisé dans le navigateur) ---------- */
-function sauverPanier() {
-  try {
-    localStorage.setItem(CLE_PANIER, JSON.stringify({ lignes: [...state.panier], mode: state.mode }));
-  } catch {}
+/* ---------- Récapitulatif ---------- */
+function rendreRecap() {
+  const zone = state.zones.find((z) => z.id === state.zone);
+  $('sum-date').textContent = state.date ? dateLongue(state.date) : '—';
+  $('sum-zone').textContent = zone ? zone.nom : '—';
+  $('sum-place').textContent = state.place ? `${state.place.code} (${state.place.type})` : '—';
+  $('sum-prix').textContent = zone ? dt(zone.tarif_jour) : '—';
+  const btn = $('submit-btn');
+  btn.disabled = !state.place;
+  btn.textContent = state.place ? `Réserver la place ${state.place.code}` : 'Choisissez une place';
 }
 
-function restaurerPanier() {
-  try {
-    const data = JSON.parse(localStorage.getItem(CLE_PANIER) || 'null');
-    if (data) {
-      state.panier = new Map(data.lignes);
-      state.mode = data.mode === 'emporter' ? 'emporter' : 'livraison';
-    }
-  } catch {}
-}
-
-function platParId(id) {
-  return state.plats.find((p) => p.id === id);
-}
-
-function changerQuantite(id, delta) {
-  const q = (state.panier.get(id) || 0) + delta;
-  if (q <= 0) state.panier.delete(id);
-  else state.panier.set(id, Math.min(q, 20));
-  sauverPanier();
-  rendrePlats();
-  rendrePanier();
-  if (delta > 0) {
-    const badge = $('mobile-count');
-    badge.classList.remove('bump');
-    void badge.offsetWidth;
-    badge.classList.add('bump');
+/* ---------- Dates ---------- */
+function construireJours() {
+  const box = $('jours');
+  const d = new Date();
+  for (let i = 0; i < 14; i++) {
+    const iso = toISO(d);
+    const btn = el('button', {
+      type: 'button',
+      class: 'day',
+      role: 'radio',
+      'aria-checked': String(i === 0),
+      'aria-label': dateLongue(iso),
+      onclick: () => {
+        box.querySelectorAll('.day').forEach((b) => b.setAttribute('aria-checked', 'false'));
+        btn.setAttribute('aria-checked', 'true');
+        state.date = iso;
+        chargerPlaces().catch((e) => toast(e.message));
+      },
+    }, [
+      el('small', { text: i === 0 ? 'Auj.' : JOURS[d.getDay()] }),
+      el('strong', { text: String(d.getDate()) }),
+      el('small', { text: d.toLocaleDateString('fr-FR', { month: 'short' }) }),
+    ]);
+    box.append(btn);
+    d.setDate(d.getDate() + 1);
   }
+  state.date = toISO(new Date());
 }
 
-function calculTotaux() {
-  let sousTotal = 0;
-  let articles = 0;
-  state.panier.forEach((q, id) => {
-    const p = platParId(id);
-    if (p) {
-      sousTotal += p.prix * q;
-      articles += q;
-    }
-  });
-  const frais = state.mode === 'livraison' && sousTotal > 0 && sousTotal < state.seuil ? state.frais : 0;
-  return { sousTotal, frais, total: sousTotal + frais, articles };
-}
-
-function stepper(id, q) {
-  return el('div', { class: 'stepper' }, [
-    el('button', { type: 'button', 'aria-label': 'Retirer un', text: '−', onclick: () => changerQuantite(id, -1) }),
-    el('span', { text: String(q) }),
-    el('button', { type: 'button', 'aria-label': 'Ajouter un', text: '+', onclick: () => changerQuantite(id, 1) }),
-  ]);
-}
-
-/* ---------- Menu ---------- */
-function rendreCategories() {
-  const box = $('categories');
+/* ---------- Zones & places ---------- */
+function rendreZones() {
+  const box = $('zones');
   box.innerHTML = '';
-  const tous = [{ id: null, nom: 'Tout', icone: '🍽️' }, ...state.categories];
-  tous.forEach((c) => {
+  state.zones.forEach((z) => {
     box.append(
       el('button', {
         type: 'button',
-        class: 'cat',
+        class: 'zone',
         role: 'tab',
-        'aria-selected': String(state.categorie === c.id),
-        text: `${c.icone} ${c.nom}`,
+        'aria-selected': String(z.id === state.zone),
         onclick: () => {
-          state.categorie = c.id;
-          rendreCategories();
-          rendrePlats();
+          state.zone = z.id;
+          state.place = null;
+          rendreZones();
+          rendrePlaces();
         },
-      })
+      }, [document.createTextNode(z.nom), el('small', { text: `${dt(z.tarif_jour)}/j` })])
     );
   });
 }
 
-function rendrePlats() {
-  const box = $('plats');
+function rendrePlaces() {
+  const box = $('places');
   box.innerHTML = '';
-  const liste = state.plats.filter((p) => state.categorie === null || p.categorie_id === state.categorie);
-  if (!liste.length) {
-    box.append(el('div', { class: 'empty-state', text: 'Aucun plat dans cette catégorie pour le moment.' }));
-    return;
-  }
-  liste.forEach((p, i) => {
-    const q = state.panier.get(p.id) || 0;
-    const action = q
-      ? stepper(p.id, q)
-      : el('button', { type: 'button', class: 'add-btn', text: '+ Ajouter', onclick: () => changerQuantite(p.id, 1) });
-    box.append(
-      el('article', { class: 'dish', style: `animation-delay:${Math.min(i, 12) * 30}ms` }, [
-        el('div', { class: 'dish-visual' }, [
-          el('span', { text: p.icone }),
-          p.promo ? el('span', { class: 'promo-tag', text: 'Promo' }) : null,
-        ]),
-        el('div', { class: 'dish-body' }, [
-          el('h3', { text: p.nom }),
-          el('p', { text: p.description || '' }),
-          el('div', { class: 'dish-foot' }, [el('span', { class: 'price', text: dt(p.prix) }), action]),
-        ]),
-      ])
-    );
-  });
+  state.places
+    .filter((p) => p.zone_id === state.zone)
+    .forEach((p) => {
+      box.append(
+        el('button', {
+          type: 'button',
+          class: 'spot',
+          role: 'radio',
+          'aria-checked': String(state.place?.id === p.id),
+          'aria-label': `Place ${p.code}, ${p.type}${p.occupee ? ', occupée' : ''}`,
+          disabled: p.occupee,
+          onclick: () => {
+            state.place = p;
+            rendrePlaces();
+          },
+        }, [el('span', { text: p.code }), ICONES[p.type] ? el('small', { text: ICONES[p.type] }) : null])
+      );
+    });
+  rendreRecap();
 }
 
-/* ---------- Panier ---------- */
-function rendrePanier() {
-  const lignes = $('cart-lines');
-  lignes.innerHTML = '';
-  state.panier.forEach((q, id) => {
-    const p = platParId(id);
-    if (!p) return;
-    lignes.append(
-      el('li', { class: 'cart-line' }, [
-        el('span', { class: 'emoji', text: p.icone }),
-        el('div', {}, [el('div', { class: 'name', text: p.nom }), el('div', { class: 'sub', text: dt(p.prix * q) })]),
-        stepper(id, q),
-      ])
-    );
-  });
-  if (!lignes.children.length) {
-    lignes.append(el('li', { class: 'cart-empty' }, [el('div', { text: '🛒' }), document.createTextNode('Votre panier est vide.')]));
-  }
-
-  document.querySelectorAll('.mode-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === state.mode)));
-
-  const { sousTotal, frais, total, articles } = calculTotaux();
-  $('sous-total').textContent = dt(sousTotal);
-  const fraisEl = $('frais');
-  fraisEl.className = '';
-  if (state.mode === 'emporter') fraisEl.textContent = 'Aucuns frais';
-  else if (!sousTotal) fraisEl.textContent = '—';
-  else if (frais) fraisEl.textContent = dt(frais);
-  else {
-    fraisEl.textContent = 'Offerte';
-    fraisEl.className = 'free';
-  }
-  $('total').textContent = dt(total);
-
-  const free = $('free-delivery');
-  free.hidden = state.mode !== 'livraison';
-  const reste = state.seuil - sousTotal;
-  free.classList.toggle('ok', reste <= 0);
-  $('free-text').textContent =
-    reste <= 0 ? '🎉 Livraison offerte !' : `Plus que ${dt(reste)} pour la livraison offerte`;
-  $('free-bar').style.width = `${Math.min(100, (sousTotal / state.seuil) * 100)}%`;
-
-  $('vider').hidden = !articles;
-  $('checkout-btn').disabled = !articles;
-  $('checkout-btn').textContent = articles ? `Commander · ${dt(total)}` : 'Commander';
-
-  $('mobile-cart').hidden = !articles;
-  $('mobile-count').textContent = articles;
-  $('mobile-total').textContent = dt(total);
+async function chargerPlaces() {
+  state.places = await api(`/api/places?date=${state.date}`);
+  // La place choisie a pu être prise entre-temps, ou ne pas exister à cette date
+  const encoreLibre = state.place && state.places.find((p) => p.id === state.place.id && !p.occupee);
+  state.place = encoreLibre || null;
+  rendrePlaces();
 }
 
-document.querySelectorAll('.mode-btn').forEach((b) =>
-  b.addEventListener('click', () => {
-    state.mode = b.dataset.mode;
-    sauverPanier();
-    rendrePanier();
-  })
-);
+/* ---------- Réservation ---------- */
+const form = $('resa-form');
+form.addEventListener('input', (e) => e.target.closest('.field')?.classList.remove('invalid'));
 
-$('vider').addEventListener('click', () => {
-  state.panier.clear();
-  sauverPanier();
-  rendrePlats();
-  rendrePanier();
-});
-
-/* ---------- Commande ---------- */
-const checkoutDialog = $('checkout-dialog');
-const checkoutForm = $('checkout-form');
-
-$('checkout-btn').addEventListener('click', () => {
-  const livraison = state.mode === 'livraison';
-  $('adresse-field').hidden = !livraison;
-  $('adresse').required = livraison;
-  $('checkout-mode').textContent = livraison ? '🛵 Livraison à domicile' : '🛍️ À emporter';
-  $('checkout-total').textContent = dt(calculTotaux().total);
-  checkoutDialog.showModal();
-  $('prenom').focus();
-});
-$('checkout-close').addEventListener('click', () => checkoutDialog.close());
-
-checkoutForm.addEventListener('input', (e) => e.target.closest('.field')?.classList.remove('invalid'));
-
-checkoutForm.addEventListener('submit', async (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  let firstInvalid = null;
-  ['prenom', 'nom', 'telephone', 'email', 'adresse', 'note'].forEach((id) => {
+  let premier = null;
+  ['nom', 'immatriculation', 'email'].forEach((id) => {
     const input = $(id);
-    if (input.closest('.field').hidden) return;
     const ok = input.checkValidity() && (!input.required || input.value.trim());
     input.closest('.field').classList.toggle('invalid', !ok);
-    if (!ok && !firstInvalid) firstInvalid = input;
+    if (!ok && !premier) premier = input;
   });
-  if (firstInvalid) {
-    toast('Veuillez compléter correctement vos coordonnées.');
-    firstInvalid.focus();
+  if (premier) {
+    toast('Veuillez compléter correctement vos informations.');
+    premier.focus();
     return;
   }
 
-  const btn = $('confirm-btn');
-  btn.classList.add('loading');
+  const btn = $('submit-btn');
   btn.disabled = true;
   try {
-    const result = await api('/api/commandes', {
+    const r = await api('/api/reservations', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        client_prenom: $('prenom').value.trim(),
-        client_nom: $('nom').value.trim(),
-        client_telephone: $('telephone').value.trim(),
-        client_email: $('email').value.trim(),
-        mode: state.mode,
-        adresse: $('adresse').value.trim(),
-        note: $('note').value.trim(),
-        lignes: [...state.panier].map(([plat_id, quantite]) => ({ plat_id, quantite })),
+        place_id: state.place.id,
+        date: state.date,
+        nom: $('nom').value.trim(),
+        immatriculation: $('immatriculation').value.trim(),
+        email: $('email').value.trim(),
       }),
     });
-    checkoutDialog.close();
-    $('success-text').textContent =
-      state.mode === 'livraison'
-        ? `Merci ${$('prenom').value.trim()} ! Votre commande arrive dans ${result.delai}.`
-        : `Merci ${$('prenom').value.trim()} ! Votre commande sera prête dans ${result.delai}.`;
-    $('success-ref').textContent = `Commande ${result.reference} · ${dt(result.total)} à régler à la réception`;
+    $('success-text').textContent = `Place ${r.place} réservée pour le ${dateLongue(r.date)}.`;
+    $('success-ref').textContent = `Réservation ${r.reference} · ${dt(r.montant)} à régler sur place`;
     $('success-dialog').showModal();
-
-    state.panier.clear();
-    sauverPanier();
-    $('note').value = '';
-    rendrePlats();
-    rendrePanier();
-    chargerCommandes().catch(() => {});
+    form.reset();
+    state.place = null;
+    await Promise.all([chargerPlaces(), chargerReservations()]);
   } catch (err) {
     toast(err.message);
+    chargerPlaces().catch(() => {});
   } finally {
-    btn.classList.remove('loading');
-    btn.disabled = false;
+    rendreRecap();
   }
 });
 
-$('success-close').addEventListener('click', () => {
-  $('success-dialog').close();
-  $('commandes').scrollIntoView({ behavior: 'smooth' });
-});
+$('dialog-close').addEventListener('click', () => $('success-dialog').close());
 
-/* ---------- Dernières commandes ---------- */
-async function chargerCommandes() {
-  const commandes = await api('/api/commandes');
-  const grid = $('cmd-list');
-  $('cmd-count').textContent = commandes.length;
-  grid.innerHTML = '';
-  if (!commandes.length) {
-    grid.append(el('div', { class: 'empty-state', text: 'Aucune commande pour le moment. Soyez le premier ! 🍕' }));
+/* ---------- Dernières réservations ---------- */
+async function chargerReservations() {
+  const resas = await api('/api/reservations');
+  const box = $('resa-list');
+  $('resa-count').textContent = resas.length;
+  box.innerHTML = '';
+  if (!resas.length) {
+    box.append(el('div', { class: 'empty-state', text: 'Aucune réservation pour le moment.' }));
     return;
   }
-  commandes.forEach((c, i) => {
-    const heure = c.created_at.slice(11, 16);
-    grid.append(
-      el('article', { class: 'order', style: `animation-delay:${Math.min(i, 10) * 40}ms` }, [
-        el('div', { class: 'order-top' }, [
-          el('span', { class: 'order-ref', text: c.reference }),
-          el('span', { class: 'status', text: c.statut }),
-        ]),
-        el('p', { class: 'items', text: c.articles }),
-        el('div', { class: 'order-foot' }, [
-          el('span', {
-            text: `${c.client_prenom} ${c.client_nom[0]}. · ${c.mode === 'livraison' ? '🛵 Livraison' : '🛍️ À emporter'} · ${heure}`,
-          }),
-          el('strong', { text: dt(c.total) }),
+  resas.forEach((r) => {
+    box.append(
+      el('article', { class: 'resa' }, [
+        el('div', { class: 'resa-place', text: r.place }),
+        el('div', {}, [
+          el('h3', { text: `${r.nom} · ${r.immatriculation}` }),
+          el('p', { text: `${dateLongue(r.date)} · ${r.zone}` }),
+          el('p', { text: `${r.reference} · ${dt(r.montant)}` }),
         ]),
       ])
     );
   });
 }
 
-/* ---------- Infos serveur (instance derrière l'ALB, état RDS) ---------- */
+/* ---------- Instance derrière l'ALB et état de la base ---------- */
 async function chargerInfo() {
   try {
     const info = await api('/api/info');
     $('info-instance').textContent = info.instance;
     $('info-db').textContent = info.db;
-    state.frais = info.frais_livraison;
-    state.seuil = info.seuil_livraison_offerte;
-    document.querySelectorAll('.seuil').forEach((s) => (s.textContent = `${state.seuil} DT`));
-    rendrePanier();
   } catch {
     $('info-instance').textContent = '?';
     $('info-db').textContent = '?';
@@ -342,22 +223,18 @@ async function chargerInfo() {
 }
 
 /* ---------- Démarrage ---------- */
-async function chargerMenu() {
-  const [categories, plats] = await Promise.all([api('/api/categories'), api('/api/plats')]);
-  state.categories = categories;
-  state.plats = plats;
-  // Retirer du panier les plats qui ne sont plus au menu
-  [...state.panier.keys()].forEach((id) => platParId(id) || state.panier.delete(id));
-  rendreCategories();
-  rendrePlats();
-  rendrePanier();
+async function demarrer() {
+  state.zones = await api('/api/zones');
+  state.zone = state.zones[0]?.id ?? null;
+  rendreZones();
+  await Promise.all([chargerPlaces(), chargerReservations()]);
 }
 
-restaurerPanier();
-rendrePanier();
+construireJours();
+rendreRecap();
 chargerInfo();
-Promise.all([chargerMenu(), chargerCommandes()]).catch((e) => {
-  $('plats').innerHTML = '';
-  $('plats').append(el('div', { class: 'empty-state', text: `Impossible de charger le menu : ${e.message}` }));
+demarrer().catch((e) => {
+  $('places').innerHTML = '';
+  $('places').append(el('div', { class: 'empty-state', text: `Impossible de charger le parking : ${e.message}` }));
   toast(`Impossible de charger les données : ${e.message}`);
 });

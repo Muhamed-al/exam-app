@@ -31,9 +31,9 @@ async function main() {
     const sql = fs.readFileSync(path.join(__dirname, '..', 'db', 'init.sql'), 'utf8');
     await connection.query(sql);
 
-    const [[{ d }]] = await connection.query('SELECT COUNT(*) AS d FROM categories');
-    const [[{ s }]] = await connection.query('SELECT COUNT(*) AS s FROM plats');
-    console.log(`Tables créées et données chargées : ${d} catégories, ${s} plats.`);
+    const [[{ d }]] = await connection.query('SELECT COUNT(*) AS d FROM zones');
+    const [[{ s }]] = await connection.query('SELECT COUNT(*) AS s FROM places');
+    console.log(`Tables créées et données chargées : ${d} zones, ${s} places.`);
   } finally {
     await connection.end();
   }
